@@ -91,12 +91,14 @@ npx tsx scripts/seed.ts
 ## Running Tests
 
 ```bash
-npm test             # both suites
-npm run test:unit    # logic tests (node:test): validation, report ranges, stats, cache
+npm test              # all suites
+npm run test:unit     # logic tests (node:test): validation, report ranges, stats, cache
 npm run test:frontend # React Testing Library tests for the reading form (Vitest + jsdom)
+npm run test:api      # API tests: exact validation messages from the real Express routes
 ```
 
-The frontend suite (`tests/frontend/ReadingModal.test.tsx`) covers the reading form: rendering, all exact client-side validation messages, payload on create/update, and server-side error display (duplicate slot, max 4/day, generic failure).
+- `tests/frontend/ReadingModal.test.tsx` (13 tests) — reading form rendering, all exact client-side validation messages, submit payloads, and API error display.
+- `tests/api/validation.test.ts` (6 tests) — drives the real `POST /api/readings` handler with a mocked database and asserts the **exact** status code and message for every assignment rule, plus a valid-reading control case.
 
 ## Notes
 

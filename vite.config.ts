@@ -11,7 +11,10 @@ export default defineConfig(() => {
     test: {
       environment: 'jsdom',
       setupFiles: ['./tests/frontend/setup.ts'],
-      include: ['tests/frontend/**/*.test.{ts,tsx}'],
+      include: [
+        'tests/frontend/**/*.test.{ts,tsx}',
+        'tests/api/**/*.test.ts',
+      ],
     },
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
