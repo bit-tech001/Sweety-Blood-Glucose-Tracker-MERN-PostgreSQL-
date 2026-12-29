@@ -400,17 +400,17 @@ export function createApp(): express.Express {
         [req.user!.id, readingDate]
       );
 
-      if (sameDayRows.some((r) => r.slot === slot)) {
-        const message = getDuplicateSlotMessage(slot);
-        res.status(409).json({ error: message, errors: { slot: message } });
-        return;
-      }
-
       if (sameDayRows.length >= 4) {
         res.status(409).json({
           error: MAX_DAILY_READINGS_MESSAGE,
           errors: { general: MAX_DAILY_READINGS_MESSAGE },
         });
+        return;
+      }
+
+      if (sameDayRows.some((r) => r.slot === slot)) {
+        const message = getDuplicateSlotMessage(slot);
+        res.status(409).json({ error: message, errors: { slot: message } });
         return;
       }
 
@@ -483,17 +483,17 @@ export function createApp(): express.Express {
         [req.user!.id, readingDate, id]
       );
 
-      if (otherRows.some((r) => r.slot === slot)) {
-        const message = getDuplicateSlotMessage(slot);
-        res.status(409).json({ error: message, errors: { slot: message } });
-        return;
-      }
-
       if (otherRows.length >= 4) {
         res.status(409).json({
           error: MAX_DAILY_READINGS_MESSAGE,
           errors: { general: MAX_DAILY_READINGS_MESSAGE },
         });
+        return;
+      }
+
+      if (otherRows.some((r) => r.slot === slot)) {
+        const message = getDuplicateSlotMessage(slot);
+        res.status(409).json({ error: message, errors: { slot: message } });
         return;
       }
 
@@ -784,7 +784,7 @@ async function startServer() {
   realtimeHub.attach(server);
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Sweety server running on http://localhost:${PORT} (engine: ${db.getEngine()})`);
+    console.log(`Sweety server running on http://localhost:${PORT}`);
   });
 }
 

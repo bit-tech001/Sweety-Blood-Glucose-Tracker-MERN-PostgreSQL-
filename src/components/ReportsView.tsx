@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   classifyGlucose,
@@ -7,7 +8,11 @@ import {
   type ReportSummary,
   type ReportsPayload,
 } from '../shared/glucose';
-import { GlucoseChart } from './GlucoseChart';
+
+// Shared lazy chunk with the Overview chart (Recharts stays out of the first load).
+const GlucoseChart = lazy(() =>
+  import('./GlucoseChart').then((m) => ({ default: m.GlucoseChart }))
+);
 
 interface ReportsViewProps {
   selectedDate: string;
@@ -264,10 +269,19 @@ export function ReportsView({
           </section>
 
           {/* Month-to-date line chart */}
-          <GlucoseChart
-            readings={reports.monthlySeries}
-            dateRangeLabel={reports.monthToDate.displayRange}
-          />
+          <Suspense
+            fallback={
+              <div
+                className="h-72 bg-white border border-slate-200 rounded-xl animate-pulse"
+                aria-hidden="true"
+              />
+            }
+          >
+            <GlucoseChart
+              readings={reports.monthlySeries}
+              dateRangeLabel={reports.monthToDate.displayRange}
+            />
+          </Suspense>
         </>
       ) : null}
     </div>

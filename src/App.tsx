@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import {
   BarChart3,
   ClipboardList,
@@ -11,8 +11,6 @@ import {
   X,
 } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
-import { DoctorPatientsView } from './components/DoctorPatientsView';
-import { GlucoseChart } from './components/GlucoseChart';
 import { ReadingModal } from './components/ReadingModal';
 import { ReadingsTable } from './components/ReadingsTable';
 import { ReportsView } from './components/ReportsView';
@@ -30,6 +28,26 @@ import {
   type ReportsPayload,
   type UserProfile,
 } from './shared/glucose';
+
+// Code-split the heavy Recharts chart and the doctor view so the initial
+// bundle (login + overview) stays small and loads faster.
+const GlucoseChart = lazy(() =>
+  import('./components/GlucoseChart').then((m) => ({ default: m.GlucoseChart }))
+);
+const DoctorPatientsView = lazy(() =>
+  import('./components/DoctorPatientsView').then((m) => ({
+    default: m.DoctorPatientsView,
+  }))
+);
+
+function ChartFallback() {
+  return (
+    <div
+      className="h-72 bg-white border border-slate-200 rounded-xl animate-pulse"
+      aria-hidden="true"
+    />
+  );
+}
 
 type NavTab = 'overview' | 'readings' | 'reports' | 'patients';
 
@@ -669,10 +687,12 @@ export default function App() {
 
               {/* Monthly Trend Chart */}
               {reports && (
-                <GlucoseChart
-                  readings={reports.monthlySeries}
-                  dateRangeLabel={reports.monthToDate.displayRange}
-                />
+                <Suspense fallback={<ChartFallback />}>
+                  <GlucoseChart
+                    readings={reports.monthlySeries}
+                    dateRangeLabel={reports.monthToDate.displayRange}
+                  />
+                </Suspense>
               )}
             </div>
           )}
@@ -716,7 +736,13 @@ export default function App() {
 
           {/* Bonus: Doctor Patients Tab */}
           {activeTab === 'patients' && user.role === 'doctor' && (
-            <DoctorPatientsView realtimeVersion={doctorRealtimeVersion} />
+            <Suspense
+              fallback={
+                <div className="h-40 bg-white border border-slate-200 rounded-xl animate-pulse" />
+              }
+            >
+              <DoctorPatientsView realtimeVersion={doctorRealtimeVersion} />
+            </Suspense>
           )}
         </main>
       </div>

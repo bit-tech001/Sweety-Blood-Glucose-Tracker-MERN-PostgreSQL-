@@ -1,8 +1,8 @@
 # Sweety — Blood Glucose Tracker
 
-Full-stack blood glucose tracker built with **React**, **Node.js + Express**, **PostgreSQL** (`pg` + canonical `db/schema.sql`), and **Recharts**.
+Full-stack blood glucose tracker built with **React**, **Node.js + Express**, **PostgreSQL on Neon** (`pg` + canonical `db/schema.sql`), and **Recharts**.
 
-> **Environment note / assumption:** In local or Docker deployments (`DATABASE_URL` configured), Sweety connects directly to **PostgreSQL**. In environments where no external PostgreSQL server is running (such as the live preview container), the database layer (`src/server/db.ts`) seamlessly falls back to an embedded persistent **SQLite** database (`./data/sweety.db` via Node's built-in `node:sqlite`) enforcing the exact same schema, foreign keys, `UNIQUE (user_id, reading_date, slot)` constraint, and `CHECK (value BETWEEN 40 AND 600)` constraint.
+> **Database:** Sweety stores all data in a **Neon PostgreSQL** database. Put your Neon connection string in `.env` (`DATABASE_URL=postgresql://...?sslmode=require`); the schema in `db/schema.sql` is applied automatically on first start. There is no local/SQLite database.
 
 ## Features Implemented
 
@@ -33,8 +33,9 @@ Full-stack blood glucose tracker built with **React**, **Node.js + Express**, **
 ### Bonus Tasks Included
 - **Pagination** on `GET /api/readings?page=1&limit=20` with optional `date`, `slot`, `from`, and `to` filters.
 - **Charts** using **Recharts**: interactive month-to-date line chart with target range band (`70–140 mg/dl`) and time-slot filtering.
-- **Docker**: `Dockerfile` and `docker-compose.yml` launching PostgreSQL 16 (`postgres:16-alpine`) and the Sweety app.
-- **Report Caching**: `src/server/cache.ts` caches computed report payloads keyed by `(userId, selectedDate)` and invalidates automatically on every create, update, or delete for that user (swappable to Redis via `REDIS_URL`).
+- **Docker**: `Dockerfile` + `docker-compose.yml` that build and run the Sweety app against the Neon database configured in `.env`.
+- **Frontend tests** with **React Testing Library** (Vitest + jsdom) for the reading form — 13 tests covering rendering, exact validation messages, submit payloads, and API error display.
+- **Report Caching**: `src/server/cache.ts` caches computed report payloads in an in-memory TTL store keyed by `(userId, selectedDate)` and invalidates all of a user's entries on every create, update, or delete of their readings.
 - **Doctor Role**: Doctor accounts can assign registered patients by email (`POST /api/doctor/patients`), list assigned patients, and inspect only their assigned patients' Daily / Month-to-date / Monthly reports and charts.
 
 ## API Endpoints
@@ -55,26 +56,61 @@ Full-stack blood glucose tracker built with **React**, **Node.js + Express**, **
 | `DELETE` | `/api/doctor/patients/:patientId` | Unassign patient |
 | `GET` | `/api/doctor/patients/:patientId/reports?date=YYYY-MM-DD` | View assigned patient reports |
 
-## Running with Docker & PostgreSQL
+## Setup with Neon PostgreSQL
+
+1. Create a free project at [console.neon.tech](https://console.neon.tech).
+2. Copy the connection string (Connect → Postgres) into `.env`:
+
+   ```
+   DATABASE_URL=postgresql://user:password@ep-xxx.aws.neon.tech/neondb?sslmode=require
+   ```
+
+3. Install and run:
+
+   ```bash
+   npm install
+   npm run dev
+   ```
+
+   The schema (`db/schema.sql`) is applied automatically on first start.
+
+## Running with Docker
 
 ```bash
 docker compose up --build
 ```
 
-Optional sample data seed (after PostgreSQL is up):
+`docker compose` reads `DATABASE_URL` from your `.env` (Neon) and starts only the app container.
+
+Optional sample data seed:
 
 ```bash
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/sweety npx tsx scripts/seed.ts
+npx tsx scripts/seed.ts
 ```
 
 ## Running Tests
 
 ```bash
-npm test
+npm test             # both suites
+npm run test:unit    # logic tests (node:test): validation, report ranges, stats, cache
+npm run test:frontend # React Testing Library tests for the reading form (Vitest + jsdom)
 ```
 
-## Assumptions
-- All glucose values are stored as integers in `mg/dl`.
-- Target reference range highlighted on charts (`70–140 mg/dl`) is visual guidance paired with explicit text labels (`Low`, `In range`, `Elevated`, `High`) for accessibility.
-- Dates are evaluated as calendar dates (`YYYY-MM-DD`) and compared against the user's local date (capped server-side to avoid future-date spoofing).
-- Deleting a reading shows an in-app confirmation modal rather than browser `window.confirm`.
+The frontend suite (`tests/frontend/ReadingModal.test.tsx`) covers the reading form: rendering, all exact client-side validation messages, payload on create/update, and server-side error display (duplicate slot, max 4/day, generic failure).
+
+## Notes
+
+### Assumptions
+- Glucose values are stored as integers in `mg/dl`; the chart's `70–140 mg/dl` band is visual guidance only, paired with text labels (`Low`, `In range`, `Elevated`, `High`) for accessibility.
+- Dates are calendar dates (`YYYY-MM-DD`). "Today" is the user's local date, capped server-side (≤ +1 day) to allow timezone skew without allowing real future dates.
+- With exactly 4 slots, a full day always conflicts with an existing slot — so the max-4 check runs first, making both error messages reachable in the right order.
+- Deleting a reading uses an in-app confirmation modal instead of `window.confirm`.
+- Neon is the only database; `db/schema.sql` is idempotent and applied automatically on startup.
+- Reports are cached in-memory per process (single-instance deployment).
+
+### What I'd improve with more time
+- **Redis report caching** and a **BullMQ** daily reminder job for users with fewer than 4 readings (both listed as bonuses; caching exists but is in-process only).
+- **Race-free writes**: wrap the duplicate-slot check and insert in a transaction (the `UNIQUE (user_id, reading_date, slot)` constraint already backstops it).
+- **Integration tests** against a real Postgres in CI (GitHub Actions running `lint` + both test suites), plus a Playwright E2E flow.
+- **Security hardening**: rate limiting on auth endpoints, refresh-token rotation, and stricter CSP headers.
+- **Performance**: route-level code splitting beyond the chart, and bundle-size budgets in CI.
